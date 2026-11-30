@@ -536,7 +536,7 @@ def check_determinism():
     for hashseed in ("0", "12345"):
         proc = subprocess.run(
             [sys.executable, "-c", DETERMINISM_SNIPPET.format(root=str(LAB_ROOT))],
-            capture_output=True, text=True, cwd=str(LAB_ROOT),
+            capture_output=True, text=True, encoding="utf-8", cwd=str(LAB_ROOT),
             env={**_clean_env(), "PYTHONHASHSEED": hashseed},
         )
         if proc.returncode != 0:
@@ -555,7 +555,8 @@ def check_determinism():
 def _clean_env():
     import os
 
-    return {k: v for k, v in os.environ.items() if not k.startswith("ARENA_")}
+    env = {k: v for k, v in os.environ.items() if not k.startswith("ARENA_")}
+    return {**env, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"}
 
 
 def check_no_network():
@@ -587,7 +588,7 @@ def check_run_practice():
     proc = subprocess.run(
         [sys.executable, "scripts/run_practice.py", "--quiet", "--brief",
          "pub-01-sla-hien-hanh", "--out", str(out)],
-        capture_output=True, text=True, cwd=str(LAB_ROOT), env=_clean_env(),
+        capture_output=True, text=True, encoding="utf-8", cwd=str(LAB_ROOT), env=_clean_env(),
     )
     if proc.returncode != 0:
         return False, f"thoát {proc.returncode}: {proc.stderr.strip()[-300:]}"
@@ -607,7 +608,7 @@ def check_leaderboard():
     proc = subprocess.run(
         [sys.executable, "scripts/leaderboard.py", str(entry), "--json",
          "--baseline-total", "10"],
-        capture_output=True, text=True, cwd=str(LAB_ROOT), env=_clean_env(),
+        capture_output=True, text=True, encoding="utf-8", cwd=str(LAB_ROOT), env=_clean_env(),
     )
     if proc.returncode != 0:
         return False, f"thoát {proc.returncode}: {proc.stderr.strip()[-300:]}"
@@ -667,7 +668,7 @@ def check_student_layers():
 def check_pytest():
     proc = subprocess.run(
         [sys.executable, "-m", "pytest", "-q"],
-        capture_output=True, text=True, cwd=str(LAB_ROOT), env=_clean_env(),
+        capture_output=True, text=True, encoding="utf-8", cwd=str(LAB_ROOT), env=_clean_env(),
     )
     tail = proc.stdout.strip().splitlines()[-1] if proc.stdout.strip() else ""
     if proc.returncode != 0:
@@ -676,6 +677,9 @@ def check_pytest():
 
 
 def main(argv=None) -> int:
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description="Kiểm tra lab Agent Arena.")
     parser.add_argument("--full", action="store_true", help="chạy thêm toàn bộ pytest")
     args = parser.parse_args(argv)

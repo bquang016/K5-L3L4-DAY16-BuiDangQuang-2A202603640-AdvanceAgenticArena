@@ -1,0 +1,2 @@
+# Frozen integrity checks hash bytes, so Windows checkouts must retain LF.
+arena/*.py text eol=lf

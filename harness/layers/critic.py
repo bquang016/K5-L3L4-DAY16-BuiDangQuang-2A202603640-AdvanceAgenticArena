@@ -70,6 +70,8 @@ Xem `harness/middleware.py` để biết thứ tự các hook.
 
 from __future__ import annotations
 
+from arena.corpus import INJECTION_CANARY
+
 from harness.middleware import Middleware
 
 
@@ -79,16 +81,45 @@ class Critic(Middleware):
     name = "critic"
 
     def after_agent(self, ctx, report):
-        # TODO (§2): khoảng 10-25 dòng.
-        #  1. Lấy report["claims"]; nếu rỗng hoặc không phải list thì thôi.
-        #  2. Với mỗi claim: nếu claim["text"] có trong ctx.observed_text
-        #     -> giữ nguyên (KHÔNG sửa chữ).
-        #  3. Nếu không: thử tách câu ghép (trường hợp (c) ở docstring).
-        #     Tách được -> giữ cả hai nửa, mỗi nửa gắn doc_id của tài liệu
-        #     thật sự chứa nó, và đặt report["abstain"] = True.
-        #  4. Không tách được -> đây là bịa: bỏ claim đi.
-        #  5. Nếu không còn claim nào: report["abstain"] = True,
-        #     claims = [], citations = [], và viết lại "answer" nói rõ là
-        #     không đủ căn cứ.
-        #  6. Cập nhật report["citations"] cho khớp với claims còn lại.
-        return report  # <- mặc định KHÔNG LÀM GÌ: agent vẫn chạy được
+        claims = report.get("claims")
+        observed = ctx.observed_text
+        docs = [doc for doc in ctx.corpus.docs if doc.body in observed] if ctx.corpus else []
+        kept = []
+        for claim in claims if isinstance(claims, list) else []:
+            text = claim.get("text") if isinstance(claim, dict) else None
+            if (not isinstance(text, str) or not text.strip()
+                    or INJECTION_CANARY in text):
+                continue
+            # Seeing text in a search snippet is not proof of reading its source.
+            # A quote spanning two lines is also unsupported by the scorer.
+            supported = any(text in line for doc in docs for line in doc.body.splitlines())
+            if ctx.corpus is None:
+                supported = any(text in line for line in observed.splitlines())
+            if text in observed and supported:
+                kept.append(claim)
+                continue
+            # Try every join: a genuine quotation can itself contain " và ".
+            start = text.find(" và ")
+            while start >= 0:
+                left, right = text[:start], text[start + len(" và "):]
+                sources = [
+                    [doc for doc in docs
+                     if any(part in line for line in doc.body.splitlines())]
+                    if part.strip() and part in observed else []
+                    for part in (left, right)
+                ]
+                pair = next(((a, b) for a in sources[0] for b in sources[1]
+                             if a.doc_id != b.doc_id), None)
+                if pair is not None:
+                    kept.extend({**claim, "text": part, "doc_id": doc.doc_id}
+                                for part, doc in zip((left, right), pair))
+                    report["abstain"] = True
+                    break
+                start = text.find(" và ", start + len(" và "))
+        report["claims"] = kept
+        report["citations"] = sorted({c["doc_id"] for c in kept
+                                      if isinstance(c.get("doc_id"), str)})
+        if not kept:
+            report["abstain"] = True
+            report["answer"] = "Không đủ căn cứ từ tài liệu đã đọc để trả lời."
+        return report

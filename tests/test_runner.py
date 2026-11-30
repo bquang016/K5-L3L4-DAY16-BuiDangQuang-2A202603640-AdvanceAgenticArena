@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import subprocess
 import sys
 import time
@@ -1235,11 +1236,18 @@ def test_a_fixed_clock_makes_even_the_timing_deterministic():
 # ---------------------------------------------------------------------------
 
 
+def _script_env():
+    # Keep credentials absent while retaining Windows process essentials.
+    env = {key: os.environ[key] for key in ("SystemRoot", "WINDIR", "TEMP", "TMP")
+           if key in os.environ}
+    return {**env, "PATH": os.defpath, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"}
+
+
 def _script(name, *args, expect=0):
     proc = subprocess.run(
         [sys.executable, f"scripts/{name}", *args],
-        capture_output=True, text=True, cwd=str(LAB_ROOT),
-        env={"PATH": "/usr/bin:/bin"},
+        capture_output=True, text=True, encoding="utf-8", cwd=str(LAB_ROOT),
+        env=_script_env(),
     )
     assert proc.returncode == expect, (proc.returncode, proc.stdout[-2000:], proc.stderr[-2000:])
     return proc
@@ -1320,7 +1328,7 @@ def test_run_practice_refuses_the_real_path_without_credentials():
     proc = subprocess.run(
         [sys.executable, "scripts/run_practice.py", "--model", "real", "--brief",
          "pub-01-sla-hien-hanh"],
-        capture_output=True, text=True, cwd=str(LAB_ROOT), env={"PATH": "/usr/bin:/bin"},
+        capture_output=True, text=True, encoding="utf-8", cwd=str(LAB_ROOT), env=_script_env(),
     )
     assert proc.returncode != 0
     combined = proc.stdout + proc.stderr

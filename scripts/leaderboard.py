@@ -156,6 +156,9 @@ def verdict(gap: float) -> tuple:
 
 
 def main(argv=None) -> int:
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(
         description="Xếp hạng các file điểm arena theo KHOẢNG CÁCH so với mốc dán mù.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
